@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PensaExato · Matemática básica</title>
+<!-- ============ 1) ESTILO (CSS) ============
+     Cada bloco tem uma cor (variável --c definida pelo JS). Mude as cores em BLOCOS no JS. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Segoe UI",Arial,sans-serif;font-size:19px;background:#f4f6fb;color:#222;line-height:1.5}
+header{background:#fff;border-bottom:1px solid #e3e6ee;padding:14px 18px;text-align:center}
+header h1{margin:0;font-size:1.4rem;cursor:pointer}
+header small{color:#667;font-style:italic}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+main{max-width:860px;margin:0 auto;padding:18px}
+button{font:inherit;cursor:pointer;border:2px solid #d5d9e5;background:#fff;border-radius:12px;padding:10px 16px;transition:.15s}
+button:hover:not(:disabled){border-color:var(--c,#4a7bd0);transform:translateY(-1px)}
+button.pri{background:var(--c,#4a7bd0);color:#fff;border-color:var(--c,#4a7bd0)}
+button.on{background:#222;color:#fff;border-color:#222}
+.card{background:#fff;border-radius:16px;padding:18px;margin-bottom:16px;border-left:8px solid var(--c);box-shadow:0 2px 8px #0001}
+.card h2,.card h3{margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{border-color:var(--c);color:#222}
+.chip.ok{background:color-mix(in srgb,var(--c) 15%,#fff)}
+.bar{height:14px;background:#e6e9f2;border-radius:9px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--c,#4a7bd0);transition:width .4s}
+.viz{font-size:2.2rem;text-align:center;padding:16px;background:#f4f6fb;border-radius:14px;margin:12px 0;letter-spacing:2px}
+.ex{background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:12px;padding:10px 14px}
+.opts{display:grid;gap:10px;margin:14px 0}
+.opt{text-align:left;font-size:1.05rem}
+.opt.certo{background:#d9f5df;border-color:#3aa655}
+.opt.errado{background:#fde0e0;border-color:#d55}
+input[type=text]{font:inherit;padding:10px;border:2px solid #d5d9e5;border-radius:12px;width:160px}
+.fb{border-radius:12px;padding:12px 14px;margin:12px 0}
+.fb.ok{background:#d9f5df}.fb.no{background:#fde0e0}
+.assoc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.assoc button{text-align:left}
+.assoc button.sel{border-color:var(--c);background:#eef}
+.assoc button.fim{background:#d9f5df;border-color:#3aa655}
+.assoc button.erro{background:#fde0e0}
+.mut{color:#667}
+@media(max-width:560px){body{font-size:17px}.assoc{grid-template-columns:1fr}}
+/* PensaExato: neutros + 1 cor de destaque (mude --ac para trocar a cor do app) */
+:root{--ac:#1e3a8a}
+body{background:#fafaf8;color:#1c1c1c}
+header h1{font-size:1.7rem;letter-spacing:-.5px}
+header h1 b{color:var(--ac)}
+.card{box-shadow:none;border:1px solid #e6e6e1;border-left:5px solid var(--ac)}
+.viz,.ex{background:#f4f4f1}
+.chip.ok{background:#eef2ff}
+button.on{background:var(--ac);border-color:var(--ac)}
+.fb.ok{background:#e8f3ea}.fb.no{background:#f8e9e9}
+</style>
+</head>
+<body>
+<header>
+  <h1 onclick="home()">Pensa<b>Exato</b></h1>
+  <small>"Matemática não é sobre números — é sobre entender o mundo com eles." ✨</small>
+  <nav>
+    <button onclick="home()">🗺️ Mapa</button>
+    <button onclick="progresso()">📊 Meu progresso</button>
+    <span id="niveis"></span>
+  </nav>
+</header>
+<main id="app"></main>
+
+<script>
+/* =====================================================================
+   2) DADOS — edite à vontade! (Se preferir, mova este trecho para dados.js
+   e carregue com uma tag script apontando para dados.js, antes do código abaixo.)
+   ===================================================================== */
+
+// Blocos do mapa. Cor = cor do bloco.
+const BLOCOS = [
+  {id:'n', nome:'Números',           ico:'🔢', cor:'var(--ac)'},
+  {id:'o', nome:'Operações',         ico:'➕', cor:'var(--ac)'},
+  {id:'m', nome:'Medidas e Grandezas',ico:'📏', cor:'var(--ac)'},
+  {id:'f', nome:'Formas e Geometria',ico:'🔷', cor:'var(--ac)'},
+  {id:'r', nome:'Frações e Decimais',ico:'🍰', cor:'var(--ac)'},
+  {id:'d', nome:'Dados e Lógica',    ico:'📊', cor:'var(--ac)'},
+];
+
+// Criadores de pergunta. n = nível (1 Iniciante, 2 Fundamental, 3 Completo)
+//  E(pergunta, [alternativas], respostaCerta, explicação, nível)  → Escolher
+//  C(pergunta, resposta, explicação, nível)                        → Completar
+//  V(pergunta, true/false, explicação, nível)                      → Verdadeiro ou Falso
+const E=(q,o,r,w,n=1)=>({t:'e',q,o,r,w,n});
+const C=(q,r,w,n=1)=>({t:'c',q,r,w,n});
+const V=(q,r,w,n=1)=>({t:'v',q,r,w,n});
+
+// Tema: T(bloco, id, nome, viz, explicação, exemplo, [perguntas])
+//  viz = "ilustração" em emojis. Para usar imagem real: troque por '<img src="img/arquivo.png" alt="..." width="220">'
+//  exemplo = texto curto, também usado no jogo de Associação.
+const T=(b,id,nome,viz,expl,ex,q)=>({b,id,nome,viz,expl,ex,q});
+
+const TEMAS = [
+/* ---------- BLOCO 1 · NÚMEROS ---------- */
+T('n','nat','Números naturais','🍎🍎🍎🍎🍎 = 5','Os números naturais servem para contar: 0, 1, 2, 3, 4…','Contar 5 maçãs',[
+  E('Quantas maçãs? 🍎🍎🍎🍎🍎🍎🍎',['6','7','8'],'7','Contando uma a uma: são 7.'),
+  C('Depois do 9 vem o número ___','10','Depois do 9 vem o 10.')]),
+T('n','int','Números inteiros','◀ -3 -2 -1 <b>0</b> 1 2 3 ▶','Inteiros incluem negativos e positivos. Na linha numérica, quanto mais à direita, maior.','−3 fica à esquerda do 0',[
+  E('Qual número está 3 posições à esquerda do zero?',['3','-3','-2'],'-3','Para a esquerda do zero ficam os negativos: -3.',2),
+  V('-5 é menor que -2.',true,'-5 está mais à esquerda na linha, então é menor.',3)]),
+T('n','pos','Valor posicional','C D U<br>5 3 8','Cada posição vale diferente: unidades, dezenas, centenas…','Em 538, o 5 vale 500',[
+  E('No número 538, o dígito 5 vale…',['5','50','500'],'500','O 5 está na casa das centenas: vale 500.'),
+  C('No número 4.205, o dígito 2 está na casa das ___ (unidades, dezenas ou centenas)','centenas','O 2 está na terceira casa: centenas.',2)]),
+T('n','par','Pares e ímpares','🧍🧍 🧍🧍 🧍<br>4 é par · 5 é ímpar','Par forma duplas completas. Ímpar sempre sobra um sem par.','8 é par, 7 é ímpar',[
+  E('Qual destes é ímpar?',['12','17','20'],'17','17 termina em 7; números ímpares terminam em 1, 3, 5, 7 ou 9.'),
+  V('O zero é um número par.',true,'0 pode ser dividido em duplas sem sobrar: é par.',2)]),
+
+/* ---------- BLOCO 2 · OPERAÇÕES ---------- */
+T('o','add','Adição','📦📦 + 📦📦📦 = 📦📦📦📦📦','Somar é juntar quantidades.','2 + 3 = 5',[
+  E('Juntando 2 caixas + 3 caixas, quanto temos?',['4','5','6'],'5','2 + 3 = 5.'),
+  C('14 + 27 = ___','41','4+7=11 (vai 1); 1+2+1=4 → 41.',2)]),
+T('o','sub','Subtração','⚪⚪⚪⚪⚪❌❌❌<br>8 − 3 = 5','Subtrair é tirar ou achar a diferença.','8 − 3 = 5',[
+  E('Tinham 8 bolinhas, sumiram 3. Quantas sobram?',['4','5','6'],'5','8 − 3 = 5.'),
+  C('50 − 18 = ___','32','50 − 20 = 30, e como tirei 2 a mais, volto 2: 32.',2)]),
+T('o','mul','Multiplicação','⭐⭐⭐ ⭐⭐⭐ ⭐⭐⭐ ⭐⭐⭐<br>4 × 3 = 12','Multiplicar é somar grupos iguais: 3+3+3+3.','4 grupos de 3 = 12',[
+  E('4 grupos com 3 estrelas cada. Total de estrelas?',['7','12','16'],'12','4 × 3 = 12.'),
+  C('6 × 5 = ___','30','6 × 5 = 5+5+5+5+5+5 = 30.',2)]),
+T('o','div','Divisão','🍬×10 → 👦👦👦👦👦<br>10 ÷ 5 = 2','Dividir é repartir igualmente.','10 ÷ 5 = 2',[
+  E('10 balas divididas para 5 crianças. Cada uma recebe…',['2','5','10'],'2','10 ÷ 5 = 2.'),
+  C('36 ÷ 6 = ___','6','6 × 6 = 36, então 36 ÷ 6 = 6.',2)]),
+T('o','tab','Tabuada','7 × 8 = ?<br>🟦🟩🟨🟧','Tabuada é a multiplicação decorada com entendimento. Dica: 7×8 = 7×4 dobrado.','7 × 8 = 56',[
+  E('7 × 8 = ?',['54','56','64'],'56','7 × 8 = 56.'),
+  C('9 × 6 = ___','54','9 × 6 = 54 (dica: 10×6 − 6).',2)]),
+T('o','pro','Propriedades','3 + 5 = 5 + 3 ↔','A ordem não muda a soma (comutativa), agrupar não muda (associativa), ×0 dá 0, ×1 mantém.','3 + 5 = 5 + 3',[
+  E('Qual propriedade mostra que 3 + 5 = 5 + 3?',['Comutativa','Associativa','Elemento neutro'],'Comutativa','Trocar a ordem das parcelas é a propriedade comutativa.',2),
+  V('Qualquer número vezes zero dá zero.',true,'Zero grupos de qualquer coisa = nada.',2)]),
+
+/* ---------- BLOCO 3 · MEDIDAS ---------- */
+T('m','com','Comprimento','📏 mm · cm · m · km','Mede distâncias. 1 m = 100 cm; 1 km = 1.000 m.','Cidade a cidade: km',[
+  E('A distância entre duas cidades se mede em…',['cm','km','mm'],'km','Distâncias longas usam quilômetros.'),
+  C('1 metro tem ___ centímetros','100','1 m = 100 cm.',2)]),
+T('m','pes','Peso','⚖️ g · kg · t','Mede massa. 1 kg = 1.000 g.','1 kg = 1.000 g',[
+  E('Qual pesa mais: 1 kg de algodão ou 1 kg de ferro?',['Algodão','Ferro','Pesam igual'],'Pesam igual','Os dois têm 1 kg. O algodão só ocupa mais espaço.'),
+  C('1 kg = ___ g','1000','1 kg = 1.000 g.',2)]),
+T('m','cap','Capacidade','🍾 ml · L','Mede quanto cabe num recipiente. 1 L = 1.000 ml.','Refrigerante de 250 ml',[
+  E('Uma garrafinha de refrigerante tem 250___',['L','ml','kg'],'ml','250 ml é um copo grande; 250 L seria uma banheira!'),
+  C('1 litro = ___ ml','1000','1 L = 1.000 ml.',2)]),
+T('m','tem','Tempo','🕒 s · min · h · dia','60 s = 1 min · 60 min = 1 h · 24 h = 1 dia.','1h30 = 90 min',[
+  E('Quantos minutos há em 1 hora e meia?',['80','90','100'],'90','60 + 30 = 90 minutos.'),
+  C('1 dia tem ___ horas','24','Um dia tem 24 horas.')]),
+T('m','din','Dinheiro','💵 R$ · 🪙','Troco = valor pago − valor da compra.','10,00 − 4,50 = 5,50',[
+  E('Com R$ 10,00 paguei R$ 4,50. O troco é de…',['R$ 5,50','R$ 6,50','R$ 5,00'],'R$ 5,50','10,00 − 4,50 = 5,50.',2),
+  C('R$ 2,00 + R$ 1,50 = R$ ___','3,50','2,00 + 1,50 = 3,50.')]),
+
+/* ---------- BLOCO 4 · FORMAS ---------- */
+T('f','fig','Figuras planas','⚪ ◼ ▲ ▬','Círculo, quadrado, triângulo e retângulo são figuras planas.','Triângulo: 3 lados',[
+  E('Qual figura tem 3 lados?',['Quadrado','Triângulo','Círculo'],'Triângulo','Tri = três: o triângulo tem 3 lados.'),
+  V('O círculo tem vértices (cantos).',false,'O círculo é redondo: não tem cantos.')]),
+T('f','cor','Corpos geométricos','🧊 ⚽ 🥫 🔺','Cubo, esfera, cilindro e pirâmide ocupam espaço (3D).','Bola = esfera',[
+  E('Qual objeto se parece com uma esfera?',['Uma bola','Uma lata','Um dado'],'Uma bola','A bola é redonda por todos os lados.'),
+  V('O cubo tem 6 faces.',true,'Cubo: frente, trás, topo, base e 2 lados = 6.',2)]),
+T('f','lv','Lados e vértices','◼ 4 lados · 4 vértices','Lado é cada segmento do contorno; vértice é cada canto.','Quadrado: 4 lados e 4 vértices',[
+  E('Um quadrado tem quantos lados e vértices?',['3 e 3','4 e 4','4 e 5'],'4 e 4','Quadrado: 4 lados e 4 cantos.'),
+  C('Um triângulo tem ___ vértices','3','Triângulo: 3 lados e 3 vértices.')]),
+T('f','sim','Simetria','🦋 A | A','Simetria: uma linha divide a figura em duas metades iguais.','Letra A é simétrica',[
+  E('Qual letra é simétrica (dividida na vertical)?',['A','F','R'],'A','A letra A tem duas metades espelhadas.',2),
+  V('Um quadrado tem 4 eixos de simetria.',true,'2 pelos meios e 2 pelas diagonais.',3)]),
+T('f','per','Perímetro','⬜ lado 3 → 3+3+3+3','Perímetro é a soma de todos os lados (o contorno).','Quadrado lado 3: 12',[
+  E('Quadrado de lado 3 cm. Qual o perímetro?',['9 cm','12 cm','6 cm'],'12 cm','3+3+3+3 = 12 cm.',2),
+  C('Retângulo 5 cm × 2 cm. Perímetro = ___ cm','14','5+2+5+2 = 14.',2)]),
+T('f','are','Área','🟦🟦🟦🟦<br>🟦🟦🟦🟦<br>🟦🟦🟦🟦','Área é a superfície coberta: conte os quadradinhos (base × altura).','4 × 3 = 12 quadradinhos',[
+  E('Retângulo com 4 quadradinhos de base e 3 de altura. Quantos cabem?',['7','12','14'],'12','4 × 3 = 12.',2),
+  C('Quadrado de lado 5. Área = ___','25','5 × 5 = 25.',3)]),
+
+/* ---------- BLOCO 5 · FRAÇÕES ---------- */
+T('r','fra','O que é fração','🍕 3 de 8 fatias','Fração é uma parte de um todo dividido em partes iguais.','3 de 8 fatias = 3/8',[
+  E('Uma pizza com 8 fatias: comi 3. Que fração comi?',['3/5','3/8','8/3'],'3/8','Comi 3 partes de um total de 8.'),
+  V('1/4 é maior que 1/2.',false,'Dividir em 4 dá pedaços menores que em 2.',2)]),
+T('r','nd','Numerador e denominador','¾ ← parte<br>¾ ← total','Numerador (em cima): partes pegas. Denominador (embaixo): total de partes.','Em 3/4, o denominador é 4',[
+  E('Na fração 3/4, qual é o denominador?',['3','4','7'],'4','O denominador é o número de baixo: 4.'),
+  C('Em 5/9 o numerador é ___','5','O numerador é o de cima: 5.')]),
+T('r','eqv','Frações equivalentes','🍕½ = 🍕²⁄₄','Frações diferentes podem valer o mesmo: multiplique cima e baixo pelo mesmo número.','1/2 = 2/4',[
+  E('Qual fração é igual a 1/2?',['2/4','1/3','2/3'],'2/4','Multiplicando 1/2 por 2 em cima e embaixo: 2/4.',2),
+  C('1/2 = ___/10','5','×5 em cima e embaixo: 5/10.',2)]),
+T('r','dec','Números decimais','0 ——— 0,5 ——— 1','Decimais usam vírgula: 0,5 é metade; 0,25 é um quarto.','1/2 real = R$ 0,50',[
+  E('Meio real em forma decimal é…',['0,50','5,0','0,05'],'0,50','Metade de 1 real são 50 centavos: 0,50.',2),
+  C('1/4 em decimal = ___','0,25','1 ÷ 4 = 0,25.',3)]),
+T('r','por','Porcentagem','🟧🟧🟧🟧🟧⬜⬜⬜⬜⬜<br>50 de 100','Porcentagem é “por cem”. 50% é metade.','50% = 1/2',[
+  E('50% corresponde a qual fração?',['1/2','1/4','2/5'],'1/2','50 de 100 é metade.',3),
+  C('10% de 200 = ___','20','10% é dividir por 10: 200 ÷ 10 = 20.',3)]),
+
+/* ---------- BLOCO 6 · DADOS E LÓGICA ---------- */
+T('d','col','Coleta de dados','🔵🔵🔵🔵🔵 🔴🔴🔴 🟢🟢','Contar e organizar respostas numa tabela.','Azul 5 · Vermelho 3 · Verde 2',[
+  E('Azul 5, vermelho 3, verde 2. Quantos preferem azul?',['5','3','10'],'5','A tabela diz 5 para azul.'),
+  C('No total, quantas pessoas responderam (5 + 3 + 2)? ___','10','5 + 3 + 2 = 10.',2)]),
+T('d','bar','Gráficos de barra','📊 ▇▇▇ ▇▇ ▇','Quanto mais alta a barra, maior o valor.','Barra mais alta = maior',[
+  E('Vendas: maçã 12, banana 8, uva 5. Qual foi a mais vendida?',['Maçã','Banana','Uva'],'Maçã','12 é o maior valor.'),
+  V('A barra mais alta indica o maior valor.',true,'A altura representa a quantidade.')]),
+T('d','lin','Gráficos de linha','📈 sobe · desce','Mostram como algo muda ao longo do tempo.','Jan 10 → Mar 30',[
+  E('Jan 10, Fev 15, Mar 30, Abr 28. Em qual passagem houve maior aumento?',['Jan→Fev','Fev→Mar','Mar→Abr'],'Fev→Mar','Subiu 5, depois 15, depois caiu 2. O maior aumento foi +15.',3)]),
+T('d','med','Média','4 · 6 · 8 → 6','Média: some tudo e divida pela quantidade de valores.','(4+6+8) ÷ 3 = 6',[
+  E('A média entre 4, 6 e 8 é…',['5','6','8'],'6','(4+6+8) ÷ 3 = 18 ÷ 3 = 6.',3),
+  C('Média entre 10 e 20 = ___','15','(10+20) ÷ 2 = 15.',3)]),
+T('d','seq','Sequências','2 · 4 · 6 · ❓','Sequência é um padrão que se repete ou cresce.','2, 4, 6, 8…',[
+  E('Qual número vem depois: 2, 4, 6, __ ?',['7','8','10'],'8','O padrão soma 2 a cada passo.'),
+  C('5, 10, 15, ___','20','O padrão soma 5.')]),
+T('d','eq','Equações simples','☐ + 5 = 12','A caixinha é o valor desconhecido. Use a operação inversa.','☐ + 5 = 12 → ☐ = 7',[
+  E('Se ☐ + 5 = 12, então ☐ = ?',['6','7','17'],'7','12 − 5 = 7.',3),
+  C('☐ − 4 = 6, então ☐ = ___','10','6 + 4 = 10.',3)]),
+];
+
+
+/* ---------- EXERCÍCIOS EXTRAS (ADICIONE AQUI) ----------
+   Chave = id do tema. Cada tema ganha estas perguntas além das de cima. */
+const EXTRA = {
+ nat:[E('Qual número é o maior?',['89','98','79'],'98','98 tem 9 dezenas, mais que os outros.'),C('O sucessor de 99 é ___','100','Sucessor é o que vem logo depois: 99 + 1 = 100.',2)],
+ int:[E('Qual é o antecessor de 0 nos inteiros?',['1','-1','-2'],'-1','Um passo à esquerda do zero.',2),C('-2 + 5 = ___','3','Saindo de -2 e andando 5 para a direita, chega ao 3.',3)],
+ pos:[C('Em 7.300, o 7 vale ___','7000','O 7 está no milhar: 7 × 1.000.',2),E('Qual número tem 3 dezenas e 4 unidades?',['43','34','304'],'34','30 + 4 = 34.')],
+ par:[C('O próximo par depois de 18 é ___','20','Pares aumentam de 2 em 2.'),E('Ímpar + ímpar, como 3 + 5, resulta em número…',['par','ímpar','zero'],'par','3 + 5 = 8, que é par.',3)],
+ add:[E('Maria tinha 15 figurinhas e ganhou 9. Com quantas ficou?',['24','23','25'],'24','15 + 9 = 24.'),C('125 + 75 = ___','200','125 + 75 = 200.',2)],
+ sub:[E('Tinha R$ 20 e gastei R$ 7. Quanto sobrou?',['R$ 13','R$ 12','R$ 14'],'R$ 13','20 − 7 = 13.'),C('100 − 37 = ___','63','100 − 37 = 63.',2)],
+ mul:[E('Uma caixa tem 6 ovos. Quantos ovos em 5 caixas?',['30','11','36'],'30','5 × 6 = 30.'),C('12 × 3 = ___','36','10×3 + 2×3 = 30 + 6 = 36.',2)],
+ div:[E('20 figurinhas para 4 amigos, igualmente. Cada um recebe?',['4','5','6'],'5','20 ÷ 4 = 5.'),V('Dividir um número por 1 dá o próprio número.',true,'Ex.: 7 ÷ 1 = 7.',2)],
+ tab:[C('8 × 8 = ___','64','8 × 8 = 64.'),E('Qual resultado está certo?',['6 × 7 = 42','6 × 7 = 36','6 × 7 = 48'],'6 × 7 = 42','6 × 7 = 42.',2)],
+ pro:[E('(2 + 3) + 4 = 2 + (3 + 4) mostra qual propriedade?',['Associativa','Comutativa','Distributiva'],'Associativa','Mudar o agrupamento não altera o resultado.',2),C('Qualquer número × 1 é ele mesmo. 9 × 1 = ___','9','O 1 é o elemento neutro da multiplicação.',2)],
+ com:[E('Para medir a largura de uma mesa, o melhor é usar…',['km','cm','mg'],'cm','Uma mesa mede dezenas de centímetros.'),C('2 km = ___ m','2000','1 km = 1.000 m.',2)],
+ pes:[E('Qual a melhor unidade para pesar um caminhão?',['g','kg','tonelada'],'tonelada','Coisas muito pesadas usam toneladas.'),C('2 kg = ___ g','2000','2 × 1.000 = 2.000 g.',2)],
+ cap:[E('Qual capacidade é maior?',['1 L','500 ml','900 ml'],'1 L','1 L = 1.000 ml, maior que 900 ml.',2),C('2 L = ___ ml','2000','2 × 1.000 = 2.000 ml.',2)],
+ tem:[C('2 horas = ___ minutos','120','2 × 60 = 120.'),E('O filme começou às 14h e durou 2 horas. Terminou às…',['15h','16h','17h'],'16h','14 + 2 = 16.',2)],
+ din:[E('Um lanche custa R$ 6,00 e um suco R$ 3,50. Total?',['R$ 9,50','R$ 9,00','R$ 10,50'],'R$ 9,50','6,00 + 3,50 = 9,50.',2),C('R$ 5,00 − R$ 1,75 = R$ ___','3,25','5,00 − 1,75 = 3,25.',3)],
+ fig:[E('Qual figura tem 4 lados iguais e 4 cantos retos?',['Quadrado','Triângulo','Círculo'],'Quadrado','Isso define o quadrado.'),V('Todo retângulo tem 4 lados.',true,'O retângulo é um quadrilátero.')],
+ cor:[E('Um chapéu de festa lembra qual corpo geométrico?',['Cone','Esfera','Cubo'],'Cone','Ponta em cima e base redonda.'),V('A esfera tem lados retos.',false,'A esfera é toda curva.')],
+ lv:[E('Qual figura tem 5 lados?',['Pentágono','Hexágono','Triângulo'],'Pentágono','Penta = cinco.',2),C('Um hexágono tem ___ lados','6','Hexa = seis.',2)],
+ sim:[V('Um círculo tem infinitos eixos de simetria.',true,'Qualquer reta pelo centro divide em duas metades iguais.',3),E('Uma borboleta com asas iguais dos dois lados tem…',['simetria','nenhum eixo','só 1 vértice'],'simetria','As asas são espelhadas.')],
+ per:[E('Triângulo com lados 3, 4 e 5 cm. Perímetro?',['12 cm','10 cm','15 cm'],'12 cm','3 + 4 + 5 = 12.',2),C('Quadrado de lado 10. Perímetro = ___','40','4 × 10 = 40.',2)],
+ are:[E('Retângulo de 6 m por 2 m. Qual a área?',['12 m²','8 m²','16 m²'],'12 m²','6 × 2 = 12.',2),C('Retângulo 10 × 3. Área = ___','30','10 × 3 = 30.',3)],
+ fra:[E('Qual fração representa metade?',['1/2','1/3','2/3'],'1/2','1 de 2 pedaços iguais.'),E('Qual fração é maior?',['1/2','1/8','1/4'],'1/2','Com o mesmo numerador, menor denominador = pedaço maior.',2)],
+ nd:[E('Em 7/10, o que o 7 indica?',['Partes pegas','Total de partes','Nada'],'Partes pegas','O numerador diz quantas partes foram pegas.'),C('Se o todo está dividido em 8 partes, o denominador é ___','8','O denominador é o total de partes.')],
+ eqv:[C('2/3 = ?/6','4','×2 em cima e embaixo: 4/6.',2),V('3/6 é equivalente a 1/2.',true,'Dividindo por 3: 3/6 = 1/2.',2)],
+ dec:[E('Qual é maior?',['0,7','0,07','0,007'],'0,7','0,7 são 7 décimos, maior que 7 centésimos.',2),C('0,5 + 0,25 = ___','0,75','0,50 + 0,25 = 0,75.',3)],
+ por:[E('Em 100 quadradinhos, 25 estão pintados. Qual a porcentagem?',['25%','50%','75%'],'25%','25 de 100 = 25%.',2),C('50% de 80 = ___','40','Metade de 80 é 40.',3)],
+ col:[E('4 gostam de maçã e 6 de uva. Quantas pessoas responderam?',['10','24','2'],'10','4 + 6 = 10.'),C('Preferem cachorro 7 e gato 4. Quantos a mais preferem cachorro? ___','3','7 − 4 = 3.',2)],
+ bar:[E('Barras: A=5, B=9, C=7. Qual a menor?',['A','B','C'],'A','5 é o menor valor.'),C('Barras: A=5 e B=9. B é quantas unidades maior? ___','4','9 − 5 = 4.',2)],
+ lin:[E('Temperatura: 8h = 18°, 12h = 24°. O que aconteceu?',['Subiu','Desceu','Ficou igual'],'Subiu','De 18 para 24, aumentou.'),C('Jan 10 e Fev 15. Quanto aumentou? ___','5','15 − 10 = 5.',2)],
+ med:[C('Média entre 2, 4 e 6 = ___','4','12 ÷ 3 = 4.',3),E('Notas 6, 8 e 10. Qual a média?',['8','9','24'],'8','(6+8+10) ÷ 3 = 8.',3)],
+ seq:[E('Qual vem depois: 1, 2, 4, 8, __ ?',['10','12','16'],'16','O número dobra a cada passo.',2),C('3, 6, 9, 12, ___','15','O padrão soma 3.')],
+ eq:[C('3 × ☐ = 15, então ☐ = ___','5','15 ÷ 3 = 5.',3),E('☐ ÷ 2 = 6. Quanto vale ☐?',['12','3','8'],'12','6 × 2 = 12.',3)],
+};
+TEMAS.forEach(t => t.q.push(...(EXTRA[t.id] || [])));
+
+/* =====================================================================
+   3) CÓDIGO — lógica do app (não precisa mexer para só adicionar conteúdo)
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const shuf = a => [...a].sort(() => Math.random() - .5);
+const blocoDe = id => BLOCOS.find(b => b.id === id);
+
+// --- Progresso salvo no navegador (localStorage) ---
+let S = {done:{}, erros:[], assoc:{}, nivel:3};
+try { S = Object.assign(S, JSON.parse(localStorage.getItem('pensaexato-v1')) || {}); } catch(e){}
+const save = () => { try { localStorage.setItem('pensaexato-v1', JSON.stringify(S)); } catch(e){} };
+
+// --- Níveis de dificuldade ---
+function desenhaNiveis(){
+  const nomes = ['','Nível 1 · Iniciante','Nível 2 · Fundamental','Nível 3 · Completo'];
+  $('#niveis').innerHTML = [1,2,3].map(n =>
+    `<button class="${S.nivel===n?'on':''}" onclick="setNivel(${n})">${nomes[n]}</button>`).join(' ');
+}
+function setNivel(n){ S.nivel = n; save(); desenhaNiveis(); home(); }
+
+// --- Tela: MAPA ---
+function home(){
+  const total = TEMAS.length, feitos = TEMAS.filter(t => S.done[t.id]?.ok).length;
+  let h = `<div class="card" style="--c:var(--ac)"><h2>Bem-vindo! 👋</h2>
+    <p class="mut">Siga a ordem ou escolha por onde começar. Errar faz parte: cada erro vem com explicação.</p>
+    <div class="bar"><i style="width:${feitos/total*100}%"></i></div>
+    <b>${feitos} de ${total} temas concluídos ✅</b><br><br><button class="pri" onclick="treino()">🎲 Treino misto · 10 exercícios</button></div>`;
+  BLOCOS.forEach(b => {
+    const ts = TEMAS.filter(t => t.b === b.id);
+    h += `<div class="card" style="--c:${b.cor}"><h3>${b.ico} ${b.nome}</h3>
+      <div class="chips">${ts.map(t =>
+        `<button class="chip ${S.done[t.id]?.ok?'ok':''}" onclick="estudo('${t.id}')">${S.done[t.id]?.ok?'✅ ':''}${t.nome}</button>`).join('')}
+        <button class="chip" onclick="associacao('${b.id}')">🔗 Associação ${S.assoc[b.id]?'✅':''}</button></div></div>`;
+  });
+  app.innerHTML = h;
+}
+
+// --- Tela: ESTUDO (Modo Aprender) ---
+// 🖼️ IMAGEM: para ilustração real, troque o campo "viz" do tema por uma tag <img>
+function estudo(id){
+  const t = TEMAS.find(x => x.id === id), b = blocoDe(t.b);
+  const i = TEMAS.indexOf(t), prox = TEMAS[i+1];
+  app.innerHTML = `<div class="card" style="--c:${b.cor}">
+    <small class="mut">${b.ico} ${b.nome}</small><h2>${t.nome}</h2>
+    <div class="viz">${t.viz}</div>
+    <p>${t.expl}</p><div class="ex">💡 <b>Exemplo:</b> ${t.ex}</div><br>
+    <button class="pri" onclick="quiz('${t.id}')">❓ Praticar com quiz</button>
+    ${prox ? `<button onclick="estudo('${prox.id}')">Próximo tema →</button>` : ''}
+    <button onclick="home()">🗺️ Mapa</button></div>`;
+  scrollTo(0,0);
+}
+
+// --- Tela: QUIZ (Escolher, Completar, Verdadeiro/Falso) ---
+let Z = {};
+function quiz(id){
+  const t = TEMAS.find(x => x.id === id);
+  let qs = t.q.filter(q => q.n <= S.nivel);
+  if (!qs.length) qs = t.q;               // se o nível esconder tudo, mostra todas
+  Z = {t, qs:shuf(qs), i:0, acertos:0, erros:[]};
+  pergunta();
+}
+function pergunta(){
+  const Q = Z.qs[Z.i], b = blocoDe(Z.t.b);
+  let h = `<div class="card" style="--c:${b.cor}"><small class="mut">${Z.t.nome} · pergunta ${Z.i+1} de ${Z.qs.length}</small>
+    <div class="bar"><i style="width:${Z.i/Z.qs.length*100}%"></i></div><h2>${Q.q}</h2>`;
+  if (Q.t === 'c') {
+    h += `<input type="text" id="resp" autocomplete="off" onkeydown="if(event.key==='Enter')responde()">
+          <button class="pri" onclick="responde()">Conferir</button>`;
+  } else {
+    Z.opts = Q.t === 'v' ? ['Verdadeiro','Falso'] : shuf(Q.o);
+    h += `<div class="opts">${Z.opts.map((o,k) => `<button class="opt" onclick="responde(${k})">${o}</button>`).join('')}</div>`;
+  }
+  app.innerHTML = h + `<div id="fb"></div></div>`;
+  if ($('#resp')) $('#resp').focus();
+}
+// Normaliza texto/números: ignora maiúsculas, acentos e troca vírgula por ponto
+function norm(s){
+  s = String(s).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\.(?=\d{3}\b)/g,'').replace(',','.');
+  return s !== '' && !isNaN(+s) ? String(+s) : s;
+}
+function responde(k){
+  const Q = Z.qs[Z.i];
+  let ok, certa = Q.t === 'v' ? (Q.r ? 'Verdadeiro' : 'Falso') : Q.r;
+  if (Q.t === 'c') { ok = norm($('#resp').value) === norm(Q.r); $('#resp').disabled = true; }
+  else {
+    ok = Z.opts[k] === certa;
+    document.querySelectorAll('.opt').forEach((el,j) => {
+      el.disabled = true;
+      if (Z.opts[j] === certa) el.classList.add('certo');
+      else if (j === k) el.classList.add('errado');
+    });
+  }
+  if (ok) Z.acertos++; else { Z.erros.push(Q); S.erros.unshift({tema:Z.t.nome, q:Q.q, r:certa, w:Q.w}); S.erros = S.erros.slice(0,30); }
+  const ultima = Z.i === Z.qs.length - 1;
+  $('#fb').innerHTML = `<div class="fb ${ok?'ok':'no'}">${ok?'✅ Muito bem!':'❌ Quase! A resposta certa é <b>'+certa+'</b>.'}<br>${Q.w}</div>
+    <button class="pri" onclick="${ultima?'fim()':'Z.i++;pergunta()'}">${ultima?'Ver resultado':'Próxima →'}</button>`;
+}
+function fim(){
+  const p = Math.round(Z.acertos / Z.qs.length * 100), ok = p >= 60;
+  const mix = Z.t.id === 'mix', antes = S.done[Z.t.id];
+  if (!mix) { S.done[Z.t.id] = {ok: ok || antes?.ok, melhor: Math.max(p, antes?.melhor || 0)}; save(); }
+  const b = blocoDe(Z.t.b);
+  app.innerHTML = `<div class="card" style="--c:${b.cor}"><h2>${ok?(mix?'🎉 Treino feito!':'🎉 Tema concluído!'):'💪 Quase lá!'}</h2>
+    <p>Você acertou <b>${Z.acertos} de ${Z.qs.length}</b> (${p}%).</p><div class="bar"><i style="width:${p}%"></i></div>
+    ${Z.erros.length ? '<h3>Revisão dos erros</h3>' + Z.erros.map(q => `<div class="fb no"><b>${q.q}</b><br>${q.w}</div>`).join('') : '<p>Sem erros. Que conquista! 🏆</p>'}
+    <button class="pri" onclick="${mix?'treino()':`quiz('${Z.t.id}')`}">${mix?'Novo treino':'Tentar de novo'}</button>
+    ${mix?'':`<button onclick="estudo('${Z.t.id}')">Rever o tema</button>`}<button onclick="home()">🗺️ Mapa</button></div>`;
+}
+
+// --- TREINO MISTO: 10 exercícios sorteados de todos os temas ---
+function treino(){
+  const pool = TEMAS.flatMap(t => t.q.filter(q => q.n <= S.nivel));
+  Z = {t:{id:'mix', nome:'Treino misto', b:'n'}, qs:shuf(pool).slice(0,10), i:0, acertos:0, erros:[]};
+  pergunta();
+}
+
+// --- Modo 4: ASSOCIAÇÃO (conceito → exemplo) ---
+function associacao(bid){
+  const b = blocoDe(bid), ts = TEMAS.filter(t => t.b === bid);
+  Z = {sel:null, feitos:0, n:ts.length};
+  const dir = shuf(ts);
+  app.innerHTML = `<div class="card" style="--c:${b.cor}"><h2>🔗 Associação · ${b.nome}</h2>
+    <p class="mut">Toque em um conceito e depois no exemplo que combina.</p>
+    <div class="assoc"><div class="opts">${ts.map(t => `<button data-id="${t.id}" onclick="selA(this)">${t.nome}</button>`).join('')}</div>
+    <div class="opts">${dir.map(t => `<button data-id="${t.id}" onclick="selB(this,'${bid}')">${t.ex}</button>`).join('')}</div></div>
+    <div id="fb"></div><button onclick="home()">🗺️ Mapa</button></div>`;
+}
+function selA(el){
+  if (el.classList.contains('fim')) return;
+  document.querySelectorAll('.assoc button.sel').forEach(x => x.classList.remove('sel'));
+  el.classList.add('sel'); Z.sel = el;
+}
+function selB(el, bid){
+  if (!Z.sel || el.classList.contains('fim')) return;
+  if (Z.sel.dataset.id === el.dataset.id) {
+    Z.sel.classList.replace('sel','fim'); el.classList.add('fim'); Z.sel = null;
+    if (++Z.feitos === Z.n) { S.assoc[bid] = 1; save(); $('#fb').innerHTML = '<div class="fb ok">🎉 Tudo ligado! Parabéns!</div>'; }
+  } else { el.classList.add('erro'); setTimeout(() => el.classList.remove('erro'), 600); }
+}
+
+// --- Tela: PROGRESSO ---
+function progresso(){
+  let h = '<div class="card" style="--c:var(--ac)"><h2>📊 Meu progresso</h2></div>';
+  BLOCOS.forEach(b => {
+    const ts = TEMAS.filter(t => t.b === b.id), f = ts.filter(t => S.done[t.id]?.ok).length;
+    h += `<div class="card" style="--c:${b.cor}"><b>${b.ico} ${b.nome}</b> — ${f}/${ts.length}
+      <div class="bar"><i style="width:${f/ts.length*100}%"></i></div>
+      <small class="mut">${ts.map(t => (S.done[t.id]?.ok?'✅ ':'⬜ ') + t.nome + (S.done[t.id] ? ' ('+S.done[t.id].melhor+'%)' : '')).join(' · ')}</small></div>`;
+  });
+  const prox = TEMAS.find(t => !S.done[t.id]?.ok);
+  h += `<div class="card" style="--c:var(--ac)"><h3>🎯 Próxima meta</h3>${prox ? `<button class="pri" onclick="estudo('${prox.id}')">Estudar: ${prox.nome}</button>` : 'Você concluiu tudo! 🏆'}</div>`;
+  h += `<div class="card" style="--c:var(--ac)"><h3>📝 Erros recentes</h3>${S.erros.length ?
+    S.erros.map(e => `<div class="fb no"><small>${e.tema}</small><br><b>${e.q}</b><br>Resposta: ${e.r}. ${e.w}</div>`).join('') : 'Nenhum erro por aqui.'}
+    <br><button onclick="if(confirm('Apagar todo o progresso?')){S={done:{},erros:[],assoc:{},nivel:S.nivel};save();progresso()}">Zerar progresso</button></div>`;
+  app.innerHTML = h;
+}
+
+desenhaNiveis(); home();
+</script>
+</body>
+</html>
